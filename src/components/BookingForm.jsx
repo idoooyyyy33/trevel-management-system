@@ -16,11 +16,18 @@ import {
   AlertCircle,
   Sparkles,
   Minus,
-  Plus
+  Plus,
+  MessageCircle,
+  Copy,
+  ExternalLink,
+  X,
+  Printer
 } from 'lucide-react';
+import { motion, AnimatePresence } from 'framer-motion';
 import RangeCalendar from './RangeCalendar';
 import TicketPreview from './TicketPreview';
-import { calculateDurationDays, formatIDR, generateBookingId, checkRangeCollision } from '../utils';
+import { calculateDurationDays, formatIDR, generateBookingId, checkRangeCollision, formatDateRangeIndo } from '../utils';
+import { useCompanySettings } from '../data/catalog';
 
 export default function BookingForm({ 
   fleet = [], 
@@ -29,12 +36,19 @@ export default function BookingForm({
   preselectedBusId = null,
   preselectedDestination = '',
   onBookingSubmitted,
+  onNavigateToTracking = null,
   mode = 'public'
 }) {
+  const company = useCompanySettings();
   const isAdmin = mode === 'admin';
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [isConfirmed, setIsConfirmed] = useState(false);
   const [confirmedBookingCode, setConfirmedBookingCode] = useState(null);
+  const [confirmedTrackingToken, setConfirmedTrackingToken] = useState('');
+  const [selectedPartnerOption, setSelectedPartnerOption] = useState('');
+  const [waDirectUrl, setWaDirectUrl] = useState('');
+  const [lastTrackingUrl, setLastTrackingUrl] = useState('');
+  const [showSuccessModal, setShowSuccessModal] = useState(false);
 
   const initialBusId = preselectedBusId || (fleet[0] ? fleet[0].id : 'zotopia');
   const initialBus = fleet.find(b => b.id === initialBusId) || fleet[0] || {};
@@ -193,6 +207,7 @@ export default function BookingForm({
 
     setIsSubmitting(true);
     let newBookingCode = generateBookingId();
+    let newTrackingToken = '';
 
     try {
       const payload = {
@@ -207,9 +222,11 @@ export default function BookingForm({
       if (onBookingSubmitted) {
         const saved = await onBookingSubmitted(payload);
         if (saved?.bookingCode) newBookingCode = saved.bookingCode;
+        if (saved?.trackingToken) newTrackingToken = saved.trackingToken;
       }
 
       setConfirmedBookingCode(newBookingCode);
+      setConfirmedTrackingToken(newTrackingToken);
       setIsConfirmed(true);
 
       // Trigger celebration confetti
@@ -224,8 +241,44 @@ export default function BookingForm({
           description: `Armada ${data.busName} dijadwalkan untuk ${data.partnerName}`
         });
       } else {
+        const trackingUrl = newTrackingToken
+          ? `${window.location.origin}?lacak=${encodeURIComponent(newTrackingToken)}`
+          : '';
+        setLastTrackingUrl(trackingUrl);
+        const waMessage = `Halo Tim Reservasi ${company.name},
+
+Saya ingin konfirmasi pemesanan bus pariwisata berikut:
+
+📋 *Detail Reservasi:*
+• Kode Booking: *${newBookingCode}*
+• Nama Biro / Pemesan: *${data.partnerName}*
+• Penanggung Jawab (PIC): *${data.picName}* (${data.picPhone})
+• Unit Armada: *${data.busName}* (${data.plateNumber})
+• Jadwal Sewa: *${formatDateRangeIndo(data.startDate, endDateFinal)}* (${data.durationDays} Hari)
+• Rute Destinasi: *${data.destination || '-'}*
+• Jumlah Penumpang: *${data.passengers} Pax*
+• Estimasi Biaya: *${formatIDR(data.dealPrice || data.baseCost || 0)}*
+${data.notes ? `• Catatan: "${data.notes}"\n` : ''}
+${trackingUrl ? `🔐 Link pelacakan aman:\n${trackingUrl}\n` : 'Simpan kode booking di atas dan hubungi tim kami untuk menanyakan status reservasi.\n'}
+
+Mohon konfirmasi ketersediaan armada dan penawaran harga finalnya. Terima kasih!`;
+
+        let targetPhone = String(company.whatsapp || '6281234567890').replace(/[^0-9]/g, '');
+        if (targetPhone.startsWith('0')) targetPhone = '62' + targetPhone.slice(1);
+
+        const waUrl = `https://api.whatsapp.com/send?phone=${targetPhone}&text=${encodeURIComponent(waMessage)}`;
+        setWaDirectUrl(waUrl);
+        setShowSuccessModal(true);
+
+        // Buka WhatsApp di tab baru
+        try {
+          window.open(waUrl, '_blank');
+        } catch {
+          // Abaikan jika pop-up blocker browser aktif
+        }
+
         toast.success(`Permintaan ${newBookingCode} berhasil dikirim!`, {
-          description: 'Tim reservasi kami akan menghubungi Anda untuk konfirmasi jadwal dan harga final.',
+          description: 'Halaman WhatsApp sedang disiapkan. Klik tombol WhatsApp untuk mengirim konfirmasi.',
           duration: 8000
         });
       }
@@ -240,6 +293,11 @@ export default function BookingForm({
   const handleReset = () => {
     setIsConfirmed(false);
     setConfirmedBookingCode(null);
+    setConfirmedTrackingToken('');
+    setSelectedPartnerOption('');
+    setWaDirectUrl('');
+    setLastTrackingUrl('');
+    setShowSuccessModal(false);
     reset({
       busId: initialBus.id,
       busName: initialBus.name,
@@ -292,6 +350,81 @@ export default function BookingForm({
         {/* Left Column (7/12) - Intelligent Booking Form */}
         <div className="lg:col-span-7 bg-surface rounded-3xl border border-slate-200/90 shadow-tactile p-6 sm:p-8 space-y-8">
           
+          {/* Sukses Banner Publik & Arah ke WhatsApp / Lacak */}
+          {isConfirmed && !isAdmin && (
+            <div className="p-6 rounded-2xl bg-gradient-to-br from-emerald-50 via-teal-50 to-blue-50 border-2 border-emerald-300 space-y-4 shadow-sm animate-in fade-in duration-300">
+              <div className="flex items-start gap-3">
+                <div className="w-10 h-10 rounded-xl bg-emerald-600 text-white flex items-center justify-center shrink-0 shadow-sm">
+                  <CheckCircle2 className="w-6 h-6" />
+                </div>
+                <div className="space-y-1">
+                  <h3 className="font-display font-extrabold text-base text-obsidian">
+                    Permintaan Reservasi Berhasil Dibuat!
+                  </h3>
+                  <p className="text-xs text-slate-600 leading-relaxed">
+                    Kode Booking Anda: <strong className="font-mono text-emerald-800 font-bold">{confirmedBookingCode}</strong>.
+                    {confirmedTrackingToken
+                      ? ' Tautan khusus pelacakan status juga tersedia.'
+                      : ' Hubungi tim reservasi melalui WhatsApp untuk menanyakan status.'}
+                  </p>
+                </div>
+              </div>
+
+              {/* Action Buttons: Buka WA & Lacak */}
+              <div className="flex flex-col sm:flex-row items-center gap-2.5 pt-1">
+                {waDirectUrl && (
+                  <a
+                    href={waDirectUrl}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="w-full sm:flex-1 py-3 px-4 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs uppercase tracking-wider flex items-center justify-center gap-2 transition-all shadow-md shadow-emerald-600/20"
+                  >
+                    <MessageCircle className="w-4 h-4" />
+                    <span>Lanjutkan di WhatsApp</span>
+                  </a>
+                )}
+
+                {onNavigateToTracking && confirmedTrackingToken && (
+                  <button
+                    type="button"
+                    onClick={() => onNavigateToTracking(confirmedTrackingToken)}
+                    className="w-full sm:flex-1 py-3 px-4 rounded-xl bg-cobalt hover:bg-cobalt-hover text-white font-bold text-xs uppercase tracking-wider flex items-center justify-center gap-2 transition-all shadow-md shadow-cobalt/20"
+                  >
+                    <ExternalLink className="w-4 h-4" />
+                    <span>Lacak Status & Bukti Tiket</span>
+                  </button>
+                )}
+              </div>
+
+              {lastTrackingUrl && (
+                <div className="pt-2 border-t border-emerald-200/80">
+                  <span className="text-[11px] font-semibold text-slate-600 block mb-1">
+                    Simpan tautan rahasia ini untuk membuka status terbaru:
+                  </span>
+                  <div className="flex items-center gap-2">
+                    <input
+                      type="text"
+                      readOnly
+                      value={lastTrackingUrl}
+                      className="flex-1 px-3 py-2 rounded-lg bg-white border border-emerald-200 font-mono text-[11px] text-slate-700 select-all"
+                    />
+                    <button
+                      type="button"
+                      onClick={() => {
+                        navigator.clipboard.writeText(lastTrackingUrl);
+                        toast.success('Tautan pelacakan berhasil disalin.');
+                      }}
+                      className="px-3 py-2 rounded-lg bg-white hover:bg-slate-50 border border-emerald-300 text-emerald-800 text-xs font-bold flex items-center gap-1 shrink-0"
+                    >
+                      <Copy className="w-3.5 h-3.5" />
+                      <span>Salin</span>
+                    </button>
+                  </div>
+                </div>
+              )}
+            </div>
+          )}
+
           <form onSubmit={handleSubmit(onSubmit)} className="space-y-7">
             
 {isAdmin ? (
@@ -348,44 +481,120 @@ export default function BookingForm({
               <label className="text-xs font-bold uppercase tracking-wider text-slate-700 flex items-center justify-between">
                 <span className="flex items-center gap-1.5">
                   <Building2 className="w-3.5 h-3.5 text-cobalt" />
-                  <span>1. Data Pemesan / Rombongan</span>
+                  <span>1. Data Pemesan / Biro Perjalanan</span>
                 </span>
                 <span className="text-[10px] text-caption font-semibold">Wajib Diisi</span>
               </label>
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                <input
-                  type="text"
-                  placeholder="Nama biro / instansi / rombongan"
-                  {...register('partnerName', { required: true })}
-                  className="sm:col-span-2 w-full px-4 py-3 rounded-xl border border-slate-300 bg-white text-obsidian text-sm font-semibold focus:outline-none focus:ring-2 focus:ring-cobalt focus:border-cobalt transition-all"
-                />
-                <div className="relative">
-                  <User className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
+
+              <div className="space-y-3">
+                {/* Dropdown Pilihan Biro Terdaftar */}
+                <div>
+                  <label className="text-[11px] font-semibold text-slate-600 block mb-1">
+                    Pilih Biro / Mitra Terdaftar:
+                  </label>
+                  <select
+                    className="w-full px-4 py-3 rounded-xl border border-slate-300 bg-white text-obsidian text-sm font-semibold focus:outline-none focus:ring-2 focus:ring-cobalt focus:border-cobalt transition-all"
+                    value={selectedPartnerOption}
+                    onChange={(e) => {
+                      const val = e.target.value;
+                      setSelectedPartnerOption(val);
+                      if (val === 'NEW') {
+                        setValue('partnerId', '');
+                        setValue('partnerName', '');
+                      } else if (val) {
+                        const p = partners.find(item => String(item.id) === String(val));
+                        if (p) {
+                          setValue('partnerId', p.id);
+                          setValue('partnerName', p.name);
+                          if (p.pic) setValue('picName', p.pic);
+                          if (p.phone) setValue('picPhone', p.phone);
+                        }
+                      } else {
+                        setValue('partnerId', '');
+                        setValue('partnerName', '');
+                      }
+                    }}
+                  >
+                    <option value="">-- Pilih Biro / Rekanan Terdaftar --</option>
+                    {partners.map((p) => (
+                      <option key={p.id} value={p.id}>
+                        {p.name} {p.city ? `— ${p.city}` : ''} {p.tier ? `(${p.tier})` : ''}
+                      </option>
+                    ))}
+                    <option value="NEW">+ Biro Baru / Instansi / Rombongan Lainnya (Ketik Manual)</option>
+                  </select>
+                </div>
+
+                {/* Input Manual Nama Biro jika memilih NEW atau belum memilih di dropdown */}
+                {(selectedPartnerOption === 'NEW' || !selectedPartnerOption) && (
+                  <div>
+                    <label className="text-[11px] font-semibold text-slate-600 block mb-1">
+                      {selectedPartnerOption === 'NEW' ? 'Nama Biro Baru / Instansi / Rombongan:' : 'Atau Ketik Langsung Nama Biro / Instansi / Rombongan:'}
+                    </label>
+                    <input
+                      type="text"
+                      placeholder="Contoh: Surya Tour / Rombongan Keluarga / Instansi"
+                      {...register('partnerName', { required: true })}
+                      className="w-full px-4 py-3 rounded-xl border border-slate-300 bg-white text-obsidian text-sm font-semibold focus:outline-none focus:ring-2 focus:ring-cobalt focus:border-cobalt transition-all"
+                    />
+                    {selectedPartnerOption === 'NEW' && (
+                      <p className="text-[11px] text-slate-500 mt-1">
+                        Biro atau rombongan baru akan otomatis masuk sebagai pendaftar baru.
+                      </p>
+                    )}
+                  </div>
+                )}
+
+                {/* Info status jika memilih biro terdaftar */}
+                {selectedPartnerOption && selectedPartnerOption !== 'NEW' && (
+                  <div className="flex items-center justify-between p-3 rounded-xl bg-blue-50/80 border border-blue-200 text-xs">
+                    <span className="text-cobalt font-semibold flex items-center gap-1.5">
+                      <CheckCircle2 className="w-4 h-4 text-cobalt shrink-0" />
+                      Biro Terpilih: {watchAll.partnerName}
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setSelectedPartnerOption('NEW');
+                        setValue('partnerId', '');
+                        setValue('partnerName', '');
+                      }}
+                      className="text-xs text-slate-600 hover:text-cobalt underline font-medium"
+                    >
+                      Ketik Biro Baru
+                    </button>
+                  </div>
+                )}
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-1">
+                  <div className="relative">
+                    <User className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
+                    <input
+                      type="text"
+                      placeholder="Nama penanggung jawab (PIC)"
+                      {...register('picName', { required: true })}
+                      className="w-full pl-10 pr-4 py-3 rounded-xl border border-slate-300 bg-white text-obsidian text-sm font-semibold focus:outline-none focus:ring-2 focus:ring-cobalt focus:border-cobalt transition-all"
+                    />
+                  </div>
+                  <div className="relative">
+                    <Phone className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
+                    <input
+                      type="tel"
+                      placeholder="No. WhatsApp / telepon"
+                      {...register('picPhone', { required: true })}
+                      className="w-full pl-10 pr-4 py-3 rounded-xl border border-slate-300 bg-white text-obsidian text-sm font-mono font-semibold focus:outline-none focus:ring-2 focus:ring-cobalt focus:border-cobalt transition-all"
+                    />
+                  </div>
                   <input
-                    type="text"
-                    placeholder="Nama penanggung jawab"
-                    {...register('picName', { required: true })}
-                    className="w-full pl-10 pr-4 py-3 rounded-xl border border-slate-300 bg-white text-obsidian text-sm font-semibold focus:outline-none focus:ring-2 focus:ring-cobalt focus:border-cobalt transition-all"
+                    type="email"
+                    placeholder="Email pemesan (opsional)"
+                    {...register('picEmail')}
+                    className="sm:col-span-2 w-full px-4 py-3 rounded-xl border border-slate-300 bg-white text-obsidian text-sm font-medium focus:outline-none focus:ring-2 focus:ring-cobalt focus:border-cobalt transition-all"
                   />
                 </div>
-                <div className="relative">
-                  <Phone className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
-                  <input
-                    type="tel"
-                    placeholder="No. WhatsApp / telepon"
-                    {...register('picPhone', { required: true })}
-                    className="w-full pl-10 pr-4 py-3 rounded-xl border border-slate-300 bg-white text-obsidian text-sm font-mono font-semibold focus:outline-none focus:ring-2 focus:ring-cobalt focus:border-cobalt transition-all"
-                  />
-                </div>
-                <input
-                  type="email"
-                  placeholder="Email (opsional)"
-                  {...register('picEmail')}
-                  className="sm:col-span-2 w-full px-4 py-3 rounded-xl border border-slate-300 bg-white text-obsidian text-sm font-medium focus:outline-none focus:ring-2 focus:ring-cobalt focus:border-cobalt transition-all"
-                />
               </div>
               {(errors.partnerName || errors.picName || errors.picPhone) && (
-                <p className="text-xs text-alert font-medium">Nama rombongan, penanggung jawab, dan nomor telepon wajib diisi.</p>
+                <p className="text-xs text-alert font-medium">Nama rombongan/biro, penanggung jawab, dan nomor telepon wajib diisi.</p>
               )}
             </div>
 
@@ -433,7 +642,7 @@ export default function BookingForm({
                       </div>
 
                       <div className="mt-3 pt-2 border-t border-slate-200/80 flex items-center justify-between text-xs">
-                        <span className="text-slate-500 font-medium">33 Seat Eksekutif</span>
+                        <span className="text-slate-500 font-medium">{bus.capacity || 33} Seat Eksekutif</span>
                         <span className="font-mono font-bold text-obsidian">{formatIDR(bus.dailyRate)}/hari</span>
                       </div>
                     </div>
@@ -506,10 +715,10 @@ export default function BookingForm({
               <label className="text-xs font-bold uppercase tracking-wider text-slate-700 flex items-center justify-between">
                 <span className="flex items-center gap-1.5">
                   <Users className="w-3.5 h-3.5 text-cobalt" />
-                  <span>5. Jumlah Penumpang (Maksimal 33 Kursi)</span>
+                  <span>5. Jumlah Penumpang (Maksimal {Number(watchAll.busCapacity) || 33} Kursi)</span>
                 </span>
                 <span className="text-xs font-mono font-bold text-cobalt">
-                  Okupansi {Math.round((watchPassengers / 33) * 100)}%
+                  Okupansi {Math.round((watchPassengers / (Number(watchAll.busCapacity) || 33)) * 100)}%
                 </span>
               </label>
 
@@ -540,7 +749,7 @@ export default function BookingForm({
                   <span>Total alokasi kapasitas armada: </span>
                   <strong className="text-obsidian">{watchPassengers} Penumpang</strong>
                   <span className="text-slate-400"> + 1 Tour Leader + 1 Supir.</span>
-                  {watchPassengers >= 33 && (
+                  {watchPassengers >= (Number(watchAll.busCapacity) || 33) && (
                     <div className="text-amber-700 font-semibold text-[11px] mt-0.5">
                       Kapasitas penuh 100%. Denah kursi terisi seluruhnya.
                     </div>
@@ -649,23 +858,48 @@ export default function BookingForm({
 
             {/* Action Buttons */}
             <div className="pt-4 border-t border-slate-200 flex flex-col sm:flex-row items-center gap-3">
-              <button
-                type="submit"
-                disabled={isSubmitting}
-                className="w-full sm:flex-1 py-4 px-6 rounded-2xl bg-cobalt hover:bg-cobalt-hover text-white font-bold text-sm uppercase tracking-wider transition-all shadow-lg shadow-cobalt/30 flex items-center justify-center gap-2 disabled:opacity-50 hover:translate-y-[-1px] active:translate-y-[0px]"
-              >
-                {isSubmitting ? (
-                  <>
-                    <span className="w-4 h-4 border-2 border-white border-t-transparent rounded-full animate-spin" />
-                    <span>{isAdmin ? 'Menerbitkan Surat Jalan...' : 'Mengirim Permintaan...'}</span>
-                  </>
-                ) : (
-                  <>
-                    <CheckCircle2 className="w-5 h-5 text-emerald-300" />
-                    <span>{isAdmin ? 'Konfirmasi & Terbitkan Tiket' : 'Kirim Permintaan Reservasi'}</span>
-                  </>
-                )}
-              </button>
+              {isConfirmed && !isAdmin ? (
+                <>
+                  <a
+                    href={waDirectUrl}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="w-full sm:flex-1 py-4 px-6 rounded-2xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-sm uppercase tracking-wider transition-all shadow-lg shadow-emerald-600/30 flex items-center justify-center gap-2 hover:translate-y-[-1px] active:translate-y-[0px] animate-pulse"
+                  >
+                    <MessageCircle className="w-5 h-5 text-emerald-200" />
+                    <span>Kirim Konfirmasi ke WhatsApp ({confirmedBookingCode})</span>
+                  </a>
+
+                  {onNavigateToTracking && confirmedTrackingToken && (
+                    <button
+                      type="button"
+                      onClick={() => onNavigateToTracking(confirmedTrackingToken)}
+                      className="w-full sm:w-auto py-3.5 px-5 rounded-2xl bg-cobalt hover:bg-cobalt-hover text-white text-xs font-bold uppercase tracking-wider transition-all shadow-md flex items-center justify-center gap-2"
+                    >
+                      <ExternalLink className="w-4 h-4" />
+                      <span>Lacak Status</span>
+                    </button>
+                  )}
+                </>
+              ) : (
+                <button
+                  type="submit"
+                  disabled={isSubmitting}
+                  className="w-full sm:flex-1 py-4 px-6 rounded-2xl bg-cobalt hover:bg-cobalt-hover text-white font-bold text-sm uppercase tracking-wider transition-all shadow-lg shadow-cobalt/30 flex items-center justify-center gap-2 disabled:opacity-50 hover:translate-y-[-1px] active:translate-y-[0px]"
+                >
+                  {isSubmitting ? (
+                    <>
+                      <span className="w-4 h-4 border-2 border-white border-t-transparent rounded-full animate-spin" />
+                      <span>{isAdmin ? 'Menerbitkan Surat Jalan...' : 'Mengirim Permintaan...'}</span>
+                    </>
+                  ) : (
+                    <>
+                      <CheckCircle2 className="w-5 h-5 text-emerald-300" />
+                      <span>{isAdmin ? 'Konfirmasi & Terbitkan Tiket' : 'Kirim Permintaan Reservasi'}</span>
+                    </>
+                  )}
+                </button>
+              )}
 
               <button
                 type="button"

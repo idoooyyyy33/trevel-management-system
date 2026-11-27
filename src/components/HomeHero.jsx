@@ -15,6 +15,7 @@ import {
   Compass,
   Bus
 } from 'lucide-react';
+import { COMPANY_ADDRESS, COMPANY_MAP_EMBED_URL, COMPANY_MAP_URL, COMPANY_NAME } from '../data/catalog';
 
 export default function HomeHero({ onSelectTab, onQuickBookDestination }) {
   const stats = [
@@ -121,7 +122,7 @@ export default function HomeHero({ onSelectTab, onQuickBookDestination }) {
         <div className="relative z-10 max-w-4xl space-y-6">
           <div className="inline-flex items-center gap-2.5 px-3 py-1.5 rounded-full bg-slate-50 border border-slate-200 text-xs font-semibold text-slate-700 shadow-2xs">
             <span className="w-1.5 h-1.5 rounded-full bg-cobalt" />
-            <span>PO. Trevel Wisata Nusantara • Executive Fleet Charter</span>
+            <span>{COMPANY_NAME}</span>
           </div>
 
           <h1 className="text-3xl sm:text-5xl lg:text-6xl font-display font-extrabold tracking-tight leading-[1.08] text-obsidian">
@@ -152,6 +153,15 @@ export default function HomeHero({ onSelectTab, onQuickBookDestination }) {
               <Calendar className="w-4 h-4 text-slate-500" />
               <span>Lihat Armada Kami</span>
             </button>
+            <a
+              href={COMPANY_MAP_URL}
+              target="_blank"
+              rel="noreferrer"
+              className="px-5 py-3.5 rounded-xl bg-white hover:bg-slate-50 text-obsidian font-semibold text-sm transition-all border border-slate-200 hover:border-slate-300 shadow-2xs flex items-center gap-2"
+            >
+              <MapPin className="w-4 h-4 text-cobalt" />
+              <span>Lokasi PO</span>
+            </a>
           </div>
         </div>
 
@@ -170,6 +180,34 @@ export default function HomeHero({ onSelectTab, onQuickBookDestination }) {
               </div>
             </div>
           ))}
+        </div>
+      </section>
+
+      <section className="grid grid-cols-1 gap-0 overflow-hidden rounded-2xl border border-slate-200 bg-white lg:grid-cols-[1.35fr_1fr]">
+        <div className="min-h-[280px] bg-slate-100 sm:min-h-[360px]">
+          <iframe
+            title={`Peta lokasi ${COMPANY_NAME}`}
+            src={COMPANY_MAP_EMBED_URL}
+            className="h-full min-h-[280px] w-full border-0 sm:min-h-[360px]"
+            loading="lazy"
+            referrerPolicy="no-referrer-when-downgrade"
+            allowFullScreen
+          />
+        </div>
+        <div className="flex flex-col justify-center gap-4 p-6 sm:p-9">
+          <div className="inline-flex items-center gap-2 text-xs font-bold uppercase tracking-widest text-cobalt">
+            <MapPin className="h-4 w-4" /> Lokasi PO
+          </div>
+          <h2 className="font-display text-2xl font-extrabold text-obsidian">Kunjungi {COMPANY_NAME}</h2>
+          <address className="not-italic text-sm leading-relaxed text-slate-600">{COMPANY_ADDRESS}</address>
+          <a
+            href={COMPANY_MAP_URL}
+            target="_blank"
+            rel="noreferrer"
+            className="inline-flex w-fit items-center gap-2 rounded-lg bg-cobalt px-4 py-2.5 text-sm font-bold text-white hover:bg-cobalt-hover"
+          >
+            <MapPin className="h-4 w-4" /> Buka petunjuk arah
+          </a>
         </div>
       </section>
 
@@ -296,7 +334,7 @@ export default function HomeHero({ onSelectTab, onQuickBookDestination }) {
               Komitmen Nol Insiden & Kru Profesional
             </h2>
             <p className="text-slate-300 text-xs sm:text-sm leading-relaxed">
-              Keselamatan penumpang adalah prioritas mutlak PO. Trevel. Kami menerapkan 4 pilar pengawasan operasional yang tidak dapat dinegosiasikan.
+              Keselamatan penumpang adalah prioritas mutlak {COMPANY_NAME}. Kami menerapkan 4 pilar pengawasan operasional yang tidak dapat dinegosiasikan.
             </p>
           </div>
 

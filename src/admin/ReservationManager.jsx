@@ -2,7 +2,7 @@ import React, { useMemo, useState, useEffect, useRef } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { toast } from 'sonner';
 import {
-  Search, X, Check, Ban, Flag, Trash2, MapPin, CalendarDays, Users, Phone, Mail, Globe, UserCog, Save, StickyNote, ArrowUpDown
+  Search, X, Check, Ban, Flag, Trash2, MapPin, CalendarDays, Users, Phone, Mail, Globe, UserCog, Save, StickyNote, ArrowUpDown, Printer, MessageCircle
 } from 'lucide-react';
 import { formatIDR, formatDateRangeIndo, formatDateIndo, printElement } from '../utils';
 import { BOOKING_STATUSES } from '../api';
@@ -24,12 +24,46 @@ export function StatusPill({ status }) {
   );
 }
 
-export default function ReservationManager({ bookings = [], fleet = [], onUpdate, onDelete }) {
+function openBookingWhatsApp(booking) {
+  const phone = String(booking.picPhone || '').replace(/\D/g, '');
+  const targetPhone = phone.startsWith('0') ? `62${phone.slice(1)}` : phone;
+  if (!targetPhone) {
+    toast.error('Nomor WhatsApp PIC belum tersedia.');
+    return;
+  }
+
+  const statusMessage = booking.status === 'Terkonfirmasi' || booking.status === 'Selesai'
+    ? 'Reservasi Anda telah kami konfirmasi.'
+    : booking.status === 'Dibatalkan'
+      ? 'Reservasi Anda telah dibatalkan.'
+      : 'Permintaan reservasi Anda telah kami terima dan sedang menunggu konfirmasi.';
+  const message = [
+    `Halo ${booking.picName || 'Bapak/Ibu'},`,
+    '',
+    statusMessage,
+    '',
+    'Detail reservasi:',
+    `Kode booking: ${booking.bookingCode}`,
+    `Penyewa: ${booking.partnerName || '-'}`,
+    `Tujuan: ${booking.destination || '-'}`,
+    `Armada: ${booking.busName || '-'}`,
+    `Jadwal: ${formatDateRangeIndo(booking.startDate, booking.endDate)}`,
+    `Penumpang: ${booking.passengers || 0} orang`,
+    `Harga kesepakatan: ${formatIDR(booking.dealPrice)}`,
+    '',
+    'Terima kasih, PO. Trevel Wisata Nusantara.',
+  ].join('\n');
+
+  window.open(`https://wa.me/${targetPhone}?text=${encodeURIComponent(message)}`, '_blank', 'noopener,noreferrer');
+}
+
+export default function ReservationManager({ bookings = [], fleet = [], onUpdate, onDelete, readOnly = false }) {
   const [statusFilter, setStatusFilter] = useState('all');
   const [busFilter, setBusFilter] = useState('all');
   const [query, setQuery] = useState('');
   const [sort, setSort] = useState({ field: 'startDate', dir: 'desc' });
   const [selectedId, setSelectedId] = useState(null);
+  const [printOnOpen, setPrintOnOpen] = useState(false);
 
   const counts = useMemo(() => {
     const c = { all: bookings.length };
@@ -62,13 +96,19 @@ export default function ReservationManager({ bookings = [], fleet = [], onUpdate
       <div className="flex flex-col md:flex-row md:items-end justify-between gap-4">
         <div>
           <h1 className="font-display font-extrabold text-3xl text-obsidian tracking-tight">Manajemen Reservasi</h1>
-          <p className="text-sm text-caption">Konfirmasi, ubah harga, dan terbitkan Surat Jalan untuk setiap pesanan.</p>
+          <p className="text-sm text-caption">Periksa detail reservasi dan terbitkan Surat Jalan.</p>
         </div>
         <div className="text-right">
           <div className="text-[10px] uppercase font-bold tracking-wider text-caption">Nilai {rows.length} pesanan tampil</div>
           <div className="font-mono font-extrabold text-xl text-obsidian">{formatIDR(totalShown)}</div>
         </div>
       </div>
+
+      {readOnly && (
+        <div className="rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-xs font-medium text-amber-900">
+          Endpoint Apps Script saat ini hanya mendukung baca dan tambah reservasi. Ubah status, harga, catatan, dan hapus belum tersedia.
+        </div>
+      )}
 
       {/* Filter bar */}
       <div className="bg-surface rounded-2xl border border-slate-200/90 shadow-subtle p-3 flex flex-col lg:flex-row gap-3 lg:items-center">
@@ -160,7 +200,26 @@ export default function ReservationManager({ bookings = [], fleet = [], onUpdate
                     <td className="px-3 py-3 text-right font-mono font-bold text-obsidian whitespace-nowrap">{formatIDR(b.dealPrice)}</td>
                     <td className="px-3 py-3"><StatusPill status={b.status} /></td>
                     <td className="px-5 py-3 text-right" onClick={(e) => e.stopPropagation()}>
-                      {b.status === 'Menunggu Konfirmasi' && (
+                      <button
+                        type="button"
+                        onClick={() => openBookingWhatsApp(b)}
+                        title="Buka WhatsApp PIC dengan detail reservasi"
+                        aria-label={`Buka WhatsApp untuk reservasi ${b.bookingCode}`}
+                        disabled={!b.picPhone}
+                        className="p-2 rounded-lg text-emerald-700 hover:bg-emerald-50 transition-colors disabled:opacity-40 disabled:cursor-not-allowed"
+                      >
+                        <MessageCircle className="w-4 h-4" />
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => { setPrintOnOpen(true); setSelectedId(b.id); }}
+                        title="Cetak nota reservasi"
+                        aria-label={`Cetak nota reservasi ${b.bookingCode}`}
+                        className="p-2 rounded-lg text-slate-500 hover:text-cobalt hover:bg-blue-50 transition-colors"
+                      >
+                        <Printer className="w-4 h-4" />
+                      </button>
+                      {!readOnly && b.status === 'Menunggu Konfirmasi' && (
                         <button
                           onClick={() => onUpdate(b.id, { status: 'Terkonfirmasi' }).then(() => toast.success(`${b.bookingCode} dikonfirmasi.`)).catch(() => {})}
                           className="px-2.5 py-1.5 rounded-lg bg-terminal hover:bg-terminal-dark text-white text-[11px] font-bold inline-flex items-center gap-1"
@@ -183,9 +242,12 @@ export default function ReservationManager({ bookings = [], fleet = [], onUpdate
             key={selected.id}
             booking={selected}
             fleet={fleet}
-            onClose={() => setSelectedId(null)}
+            onClose={() => { setSelectedId(null); setPrintOnOpen(false); }}
             onUpdate={onUpdate}
             onDelete={(id) => { onDelete(id); setSelectedId(null); }}
+            readOnly={readOnly}
+            autoPrint={printOnOpen}
+            onAutoPrintComplete={setPrintOnOpen}
           />
         )}
       </AnimatePresence>
@@ -193,7 +255,7 @@ export default function ReservationManager({ bookings = [], fleet = [], onUpdate
   );
 }
 
-function BookingDrawer({ booking: b, fleet, onClose, onUpdate, onDelete }) {
+function BookingDrawer({ booking: b, fleet, onClose, onUpdate, onDelete, readOnly, autoPrint, onAutoPrintComplete }) {
   const [price, setPrice] = useState(b.dealPrice);
   const [adminNotes, setAdminNotes] = useState(b.adminNotes || '');
   const [saving, setSaving] = useState(false);
@@ -206,6 +268,15 @@ function BookingDrawer({ booking: b, fleet, onClose, onUpdate, onDelete }) {
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
   }, [onClose]);
+
+  useEffect(() => {
+    if (!autoPrint) return undefined;
+    const frame = window.requestAnimationFrame(() => {
+      printElement(ticketRef.current?.querySelector('.print-ticket-root'));
+      onAutoPrintComplete(false);
+    });
+    return () => window.cancelAnimationFrame(frame);
+  }, [autoPrint, onAutoPrintComplete]);
 
   const dirty = Number(price) !== Number(b.dealPrice) || adminNotes !== (b.adminNotes || '');
 
@@ -251,7 +322,7 @@ function BookingDrawer({ booking: b, fleet, onClose, onUpdate, onDelete }) {
 
         <div className="p-6 space-y-6">
           {/* Aksi status */}
-          <div className="flex flex-wrap gap-2 no-print">
+          {!readOnly && <div className="flex flex-wrap gap-2 no-print">
             {actions.map((a) => {
               const Icon = a.icon;
               return (
@@ -265,7 +336,7 @@ function BookingDrawer({ booking: b, fleet, onClose, onUpdate, onDelete }) {
                 </button>
               );
             })}
-          </div>
+          </div>}
 
           {/* Detail */}
           <div className="grid grid-cols-2 gap-3 text-xs no-print">
@@ -307,6 +378,7 @@ function BookingDrawer({ booking: b, fleet, onClose, onUpdate, onDelete }) {
                   step="50000"
                   value={price}
                   onChange={(e) => setPrice(e.target.value)}
+                  disabled={readOnly}
                   className="w-36 px-3 py-2 rounded-xl border-2 border-cobalt font-mono font-extrabold text-sm text-cobalt text-right"
                 />
               </div>
@@ -317,20 +389,21 @@ function BookingDrawer({ booking: b, fleet, onClose, onUpdate, onDelete }) {
                 rows={2}
                 value={adminNotes}
                 onChange={(e) => setAdminNotes(e.target.value)}
+                disabled={readOnly}
                 placeholder="Contoh: DP 30% diterima 12 Nov, driver Pak Slamet."
                 className="w-full px-3 py-2 rounded-xl border border-slate-200 text-xs"
               />
             </label>
-            <button
+            {!readOnly && <button
               disabled={!dirty || saving}
               onClick={() => save({ dealPrice: Number(price) || 0, adminNotes }, 'Perubahan reservasi tersimpan.')}
               className="w-full py-2.5 rounded-xl bg-cobalt hover:bg-cobalt-hover text-white text-xs font-bold flex items-center justify-center gap-1.5 disabled:opacity-40"
             >
               <Save className="w-3.5 h-3.5" /> Simpan Perubahan
-            </button>
+            </button>}
           </div>
 
-          {/* Surat jalan */}
+          {/* Bukti reservasi */}
           <div ref={ticketRef}>
           <TicketPreview
             formData={{
@@ -349,7 +422,7 @@ function BookingDrawer({ booking: b, fleet, onClose, onUpdate, onDelete }) {
 
           <div className="pt-4 border-t border-slate-200 flex items-center justify-between no-print">
             <span className="text-[10px] text-caption font-mono">Dibuat {formatDateIndo(b.createdAt?.slice(0, 10))}</span>
-            {confirmDelete ? (
+            {readOnly ? null : confirmDelete ? (
               <div className="flex items-center gap-2">
                 <span className="text-[11px] font-semibold text-alert">Hapus permanen?</span>
                 <button onClick={() => setConfirmDelete(false)} className="px-2.5 py-1.5 rounded-lg border border-slate-200 text-[11px] font-bold">Batal</button>

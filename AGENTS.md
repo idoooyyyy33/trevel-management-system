@@ -28,16 +28,16 @@ trevel-management-system/
 └── src/
     ├── main.jsx               # React 18 createRoot, QueryClientProvider, Sonner Toaster
     ├── App.jsx                # Layout controller, global navigation, optimistic mutations
-    ├── api.js                 # Client for /api/public/* and /api/admin/* (Identity session aware), AI streaming
+    ├── api.js                 # Google Apps Script client and response mapping
     ├── data/catalog.js        # Fleet, partners & status constants shared by frontend and server
-    ├── admin/                 # Admin panel: AdminApp, AdminLogin, AdminDashboard, ReservationManager, AiAnalyst, Markdown
+    ├── admin/                 # Admin panel: AdminApp, AdminLogin, AdminDashboard, ReservationManager, FleetManager, SettingsManager
     ├── utils.js               # IDR currency formatting, date helpers, barcode generator, collision matrix
     ├── styles.css             # Base styles, grid pattern, print stylesheets, ticket notches, rubber stamp
     └── components/
         ├── Navbar.jsx         # Sticky floating glassmorphism island, live WIB clock, status pill
         ├── HomeHero.jsx       # Company profile, live stats, popular East Java routes, crew safety SOP
         ├── FleetCatalog.jsx   # Bus cards (Zotopia, Cocomelon), specifications, direct booking triggers
-        ├── SeatMapModal.jsx   # Interactive 33-seat floor plan (2-2 layout + 5-seat rear lounge)
+        ├── SeatMapModal.jsx   # Interactive seat plan generated from each bus capacity
         ├── BookingForm.jsx    # React Hook Form, pax counter, cost calculator, split layout
         ├── RangeCalendar.jsx  # Custom range calendar with collision detection matrix & tooltips
         ├── TicketPreview.jsx  # Skeuomorphic thermal ticket with radial notches, barcode, spring stamp
@@ -62,11 +62,12 @@ In `src/utils.js`:
 - Notice: **Zotopia on 2026-10-23** (`TRV-261023-901`) is specifically reserved for *Mitra Wisata Tour* to serve as a demonstrative collision baseline.
 
 ### 3.3. Backend, Persistence & Access Split
-- **Netlify Server** (`netlify/server/index.ts`, Hono, path `/api/*`) serves all API routes.
-- **Netlify Database** (Postgres via Drizzle, schema in `db/schema.ts`, migrations in `netlify/database/migrations/`) stores the `bookings` table. Demo bookings are seeded by a migration. Never edit applied migrations; add new ones with `npx drizzle-kit generate --name <name>`.
-- **Public site** (`/`): Beranda, Katalog, Cek Jadwal & Pesan. It only receives fleet data and blocked date ranges (`GET /api/public/availability`) — never customer identities or prices. Public submissions (`POST /api/public/bookings`) are stored as `Menunggu Konfirmasi` with a server-computed estimate.
-- **Admin panel** (`/admin`, `src/admin/`): Dashboard, Reservasi (status workflow, price edit, Surat Jalan printing), Input Reservasi, Jadwal Armada, Laporan Eksekutif, AI Analyst. Login uses Netlify Identity (`@netlify/identity`); every `/api/admin/*` route verifies the JWT server-side and requires the `admin` role (or an email listed in the `ADMIN_EMAILS` env var).
-- **AI Analyst** (`POST /api/admin/ai`) streams analysis from the Netlify AI Gateway (Anthropic SDK) using a compact operational summary built from the database.
+- **Data source**: `src/api.js` calls the configured Google Apps Script web app. `GET` reads `armada`, `penyewa`, and `booking`, then maps the sheet fields to the UI model. Public and admin booking creation use `POST` to the same endpoint.
+- **Admin panel** (`/panel-bugar-indah`, `src/admin/`): login and CRUD actions use the Apps Script action API. Admin credentials are configured in the spreadsheet menu and the password hash is stored in Script Properties. Apps Script validates expiring session tokens for all admin actions.
+- **Fleet catalog CRUD**: the admin `Katalog Bus` view creates, updates, and deletes rows in `Armada`; deleting a bus with active bookings is blocked. Optional catalog fields are stored in columns `Body_Type`, `Chassis`, `Year`, `Tagline`, `Color_Hex`, `Image`, and `Facilities`.
+- **Booking CRUD**: the admin panel creates, updates status/price/admin notes, and deletes rows in `Booking`. Public booking creation remains unauthenticated by design and is validated server-side in Apps Script.
+- **AI Analyst** needs a separate backend/API and is not provided by the Apps Script data endpoint.
+- **Legacy Netlify files** under `netlify/` and `db/` are not used by the current frontend data flow. Do not treat their migrations as the active database or restore from a dump.
 - Status values: `Menunggu Konfirmasi`, `Terkonfirmasi`, `Selesai`, `Dibatalkan` (see `src/data/catalog.js`). Cancelled bookings never block dates.
 
 ### 3.4. Printing Support

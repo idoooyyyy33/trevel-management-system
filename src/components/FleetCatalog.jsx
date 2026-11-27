@@ -27,14 +27,14 @@ export default function FleetCatalog({ fleet = [], onSelectBusForBooking }) {
       <div className="space-y-3">
         <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-cobalt/10 text-cobalt text-xs font-bold uppercase tracking-widest">
           <Bus className="w-3.5 h-3.5" />
-          <span>Executive Royal Fleet Specification</span>
+          <span>Armada Bus Pariwisata</span>
         </div>
         <h1 className="text-3xl sm:text-4xl font-display font-extrabold text-obsidian tracking-tight">
           Katalog Armada & Spesifikasi Kabin Bus
         </h1>
         <p className="text-sm sm:text-base text-caption max-w-2xl leading-relaxed">
           Koleksi bus pariwisata eksekutif terbaru yang dikonfigurasi khusus untuk kenyamanan jarak jauh, 
-          dilengkapi fasilitas premium dan denah kursi interaktif 33 penumpang.
+          dilengkapi fasilitas premium dan denah kursi interaktif yang mengikuti kapasitas tiap armada.
         </p>
       </div>
 

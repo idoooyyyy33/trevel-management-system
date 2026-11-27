@@ -91,6 +91,19 @@ npm run dev
 
 Server lokal akan berjalan di `http://localhost:8889` (atau port default Vite `http://localhost:5173`).
 
+Data armada dan reservasi menggunakan Google Apps Script yang dikonfigurasi di `src/api.js`. Source Apps Script lengkap siap tempel ada di `apps-script/Code.gs`.
+
+1. Tempel seluruh isi `apps-script/Code.gs` ke editor Google Apps Script yang terikat ke spreadsheet, lalu simpan.
+2. Pastikan sheet bernama `Armada`, `Penyewa`, dan `Booking`. Header inti armada: `ID_Armada`, `Nama_Bus`, `Kapasitas`, `Plat_Nomor`, `Status`, `Tarif_Per_Hari`; penyewa: `ID_Penyewa`, `Nama_Biro`, `No_Telepon`, `Alamat`; booking: `ID_Booking`, `ID_Penyewa`, `ID_Armada`, `Tgl_Mulai`, `Tgl_Selesai`, `Tujuan`, `Jumlah_Penumpang`, `Harga`. Script menambahkan kolom metadata armada/booking bila belum tersedia.
+3. Muat ulang spreadsheet, buka menu **Trevel Admin > Atur email dan password admin**, lalu buat password kuat minimal 12 karakter. Password baru disimpan memakai PBKDF2-HMAC-SHA-256 100.000 iterasi dengan salt acak; implementasi hash di script dioptimalkan agar login tidak menunggu panggilan layanan Apps Script 100.000 kali. Hash SHA-256 lama dimigrasikan saat login admin pertama yang berhasil setelah script diperbarui.
+4. Pilih **Trevel Admin > Aktifkan upload foto bus (Google Drive)** dan setujui izin Drive. Foto yang diunggah admin dikompres di browser, disimpan di folder `Trevel Bus Images`, dan dibagikan sebagai gambar publik untuk katalog.
+5. Deploy sebagai **Web app**, jalankan sebagai pemilik script, dan izinkan akses web sesuai kebutuhan situs. Deploy versi baru setelah setiap perubahan kode Apps Script; cek backend dengan aksi `system.ping` dan pastikan respons berisi versi backend.
+6. Jalankan aplikasi dengan `npm run dev`, buka `/admin`, lalu masuk memakai kredensial yang tadi dibuat.
+
+Booking baru menghasilkan tautan pelacakan dengan token acak; sheet hanya menyimpan hash token pada kolom `Tracking_Token_Hash`. Tautan tersebut bersifat rahasia dan dapat melihat detail booking, jadi jangan dibagikan secara publik. Booking yang dibuat sebelum fitur ini di-deploy belum memiliki token dan tidak dapat dilacak melalui tautan ini.
+
+Admin menyediakan CRUD reservasi dan CRUD katalog bus. Hapus armada ditolak bila masih memiliki booking aktif. AI Analyst tetap memerlukan backend/API tersendiri. Jangan memasukkan password atau token sesi admin ke frontend, dan jangan gunakan/restore database dump.
+
 ### Membangun untuk Produksi
 ```bash
 npm run build

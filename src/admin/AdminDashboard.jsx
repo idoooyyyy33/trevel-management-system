@@ -3,13 +3,13 @@ import { format, addDays, parseISO } from 'date-fns';
 import { id } from 'date-fns/locale';
 import { ResponsiveContainer, BarChart, Bar, XAxis, YAxis, Tooltip, CartesianGrid } from 'recharts';
 import {
-  Wallet, Hourglass, CalendarClock, Gauge, Check, X, ArrowRight, Sparkles, MapPin, Users, Phone, Inbox
+  Wallet, Hourglass, CalendarClock, Gauge, Check, X, ArrowRight, MapPin, Users, Phone, Inbox
 } from 'lucide-react';
 import { formatIDR, formatDateRangeIndo, isDateBookedForBus } from '../utils';
 
 const todayStr = () => format(new Date(), 'yyyy-MM-dd');
 
-export default function AdminDashboard({ me, bookings = [], fleet = [], onNavigate, onUpdate }) {
+export default function AdminDashboard({ me, bookings = [], fleet = [], onNavigate, onUpdate, readOnly = false }) {
   const today = todayStr();
 
   const stats = useMemo(() => {
@@ -91,17 +91,6 @@ export default function AdminDashboard({ me, bookings = [], fleet = [], onNaviga
               : 'Semua permintaan reservasi sudah ditangani. Operasional berjalan lancar.'}
           </p>
         </div>
-        <button
-          onClick={() => onNavigate('ai')}
-          className="group self-start md:self-auto ai-aurora text-white rounded-2xl px-5 py-3 flex items-center gap-3 shadow-lifted hover:-translate-y-0.5 transition-transform"
-        >
-          <Sparkles className="w-5 h-5 text-ticket-gold" />
-          <div className="text-left">
-            <div className="text-[10px] uppercase tracking-widest text-slate-300 font-bold">Trevel AI Analyst</div>
-            <div className="text-sm font-bold">Buat laporan analisis otomatis</div>
-          </div>
-          <ArrowRight className="w-4 h-4 group-hover:translate-x-1 transition-transform" />
-        </button>
       </div>
 
       {/* KPI */}
@@ -159,19 +148,19 @@ export default function AdminDashboard({ me, bookings = [], fleet = [], onNaviga
                   </div>
                   <div className="flex items-center gap-2 shrink-0">
                     <span className="font-mono font-bold text-sm text-obsidian mr-1">{formatIDR(b.dealPrice)}</span>
-                    <button
+                    {!readOnly && <button
                       onClick={() => onUpdate(b.id, { status: 'Dibatalkan' })}
                       title="Tolak"
                       className="w-9 h-9 rounded-xl border border-slate-200 hover:border-alert hover:bg-alert-subtle text-slate-500 hover:text-alert flex items-center justify-center"
                     >
                       <X className="w-4 h-4" />
-                    </button>
-                    <button
+                    </button>}
+                    {!readOnly && <button
                       onClick={() => onUpdate(b.id, { status: 'Terkonfirmasi' })}
                       className="h-9 px-3 rounded-xl bg-terminal hover:bg-terminal-dark text-white text-xs font-bold flex items-center gap-1.5"
                     >
                       <Check className="w-4 h-4" /> Konfirmasi
-                    </button>
+                    </button>}
                   </div>
                 </li>
               ))}

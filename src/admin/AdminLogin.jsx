@@ -1,69 +1,30 @@
 import React, { useState } from 'react';
 import { toast } from 'sonner';
-import {
-  login, acceptInvite, recoverPassword, requestPasswordRecovery, updateUser,
-  AuthError, MissingIdentityError
-} from '@netlify/identity';
-import { Bus, Lock, Mail, ArrowRight, ShieldCheck, Sparkles, KeyRound } from 'lucide-react';
+import { Bus, Lock, Mail, ArrowRight, ShieldCheck } from 'lucide-react';
+import { loginAdmin } from '../api';
+import { useCompanySettings } from '../data/catalog';
 
-export default function AdminLogin({ callback, onDone }) {
-  // callback: { type: 'invite', token } | { type: 'recovery', user }
-  const initialView = callback?.type === 'invite' ? 'invite' : callback?.type === 'recovery' ? 'reset' : 'login';
-  const [view, setView] = useState(initialView);
+export default function AdminLogin({ onDone }) {
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
-
-  const explain = (err) => {
-    if (err instanceof MissingIdentityError) return 'Layanan login belum aktif di lingkungan ini.';
-    if (err instanceof AuthError) {
-      if (err.status === 401 || err.status === 400) return 'Email atau kata sandi salah.';
-      if (err.status === 422) return 'Data tidak valid. Kata sandi minimal 8 karakter.';
-      return err.message;
-    }
-    return 'Terjadi kesalahan. Silakan coba lagi.';
-  };
+  const company = useCompanySettings();
 
   const submit = async (e) => {
     e.preventDefault();
     setError('');
     setBusy(true);
     try {
-      if (view === 'login') {
-        await login(email.trim(), password);
-        toast.success('Selamat datang di Trevel Control Center.');
-        await onDone();
-      } else if (view === 'invite') {
-        await acceptInvite(callback.token, password);
-        toast.success('Akun admin berhasil diaktifkan.');
-        await onDone();
-      } else if (view === 'reset') {
-        if (callback?.token) await recoverPassword(callback.token, password);
-        else await updateUser({ password });
-        toast.success('Kata sandi baru tersimpan.');
-        await onDone();
-      } else if (view === 'forgot') {
-        await requestPasswordRecovery(email.trim());
-        toast.success('Tautan reset kata sandi telah dikirim ke email Anda.');
-        setView('login');
-      }
+      const user = await loginAdmin(email.trim(), password);
+      toast.success('Berhasil masuk ke panel admin.');
+      await onDone(user);
     } catch (err) {
-      setError(explain(err));
+      setError(err.message || 'Email atau kata sandi admin lokal salah.');
     } finally {
       setBusy(false);
     }
   };
-
-  const titles = {
-    login: ['Masuk Panel Admin', 'Khusus staf operasional & manajemen PO. Trevel.'],
-    forgot: ['Lupa Kata Sandi', 'Masukkan email admin untuk menerima tautan reset.'],
-    invite: ['Aktivasi Akun Admin', 'Buat kata sandi untuk menerima undangan Anda.'],
-    reset: ['Atur Kata Sandi Baru', 'Masukkan kata sandi baru untuk akun Anda.'],
-  };
-
-  const needsEmail = view === 'login' || view === 'forgot';
-  const needsPassword = view !== 'forgot';
 
   return (
     <div className="min-h-screen grid lg:grid-cols-2">
@@ -74,22 +35,21 @@ export default function AdminLogin({ callback, onDone }) {
           <div className="w-11 h-11 rounded-xl bg-white/10 border border-white/20 flex items-center justify-center backdrop-blur">
             <Bus className="w-5 h-5" />
           </div>
-          <span className="font-display font-extrabold text-2xl tracking-tight">
-            trevel<span className="text-ticket-gold">.</span>ops
+          <span className="font-display font-extrabold text-xl leading-tight line-clamp-2">
+            {company.name}
           </span>
         </a>
 
         <div className="relative space-y-6 max-w-md">
           <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-white/10 border border-white/15 text-[11px] font-bold uppercase tracking-widest">
-            <Sparkles className="w-3.5 h-3.5 text-ticket-gold" />
-            AI-Powered Fleet Control Center
+            <span className="w-2 h-2 rounded-full bg-ticket-gold" />
+            Pusat Operasional Armada
           </div>
           <h1 className="font-display font-extrabold text-5xl leading-[1.05] tracking-tight">
             Kendalikan armada, reservasi & omset dalam satu layar.
           </h1>
           <p className="text-slate-300 text-sm leading-relaxed">
-            Konfirmasi permintaan pelanggan, pantau utilisasi Zotopia & Cocomelon, dan dapatkan rekomendasi
-            bisnis dari AI Analyst yang membaca data operasional secara langsung.
+            Kelola reservasi, pantau utilisasi armada, dan tinjau performa operasional dari satu panel.
           </p>
           <div className="grid grid-cols-3 gap-3 pt-4">
             {[['2', 'Unit Armada'], ['33', 'Kursi / Bus'], ['24/7', 'Dispatch']].map(([v, l]) => (
@@ -114,20 +74,19 @@ export default function AdminLogin({ callback, onDone }) {
             <div className="w-10 h-10 rounded-xl bg-obsidian flex items-center justify-center text-white">
               <Bus className="w-5 h-5" />
             </div>
-            <span className="font-display font-extrabold text-2xl text-obsidian">trevel<span className="text-cobalt">.</span>ops</span>
+            <span className="font-display font-extrabold text-sm text-obsidian leading-tight line-clamp-2">{company.name}</span>
           </div>
 
           <div className="space-y-2">
             <div className="w-12 h-12 rounded-2xl bg-cobalt/10 text-cobalt flex items-center justify-center">
-              {view === 'login' ? <Lock className="w-5 h-5" /> : <KeyRound className="w-5 h-5" />}
+              <Lock className="w-5 h-5" />
             </div>
-            <h2 className="font-display font-extrabold text-3xl text-obsidian tracking-tight">{titles[view][0]}</h2>
-            <p className="text-sm text-caption">{titles[view][1]}</p>
+            <h2 className="font-display font-extrabold text-3xl text-obsidian tracking-tight">Masuk Panel Admin</h2>
+            <p className="text-sm text-caption">Akses panel operasional PO. Trevel.</p>
           </div>
 
           <form onSubmit={submit} className="space-y-4">
-            {needsEmail && (
-              <label className="block space-y-1.5">
+            <label className="block space-y-1.5">
                 <span className="text-[11px] font-bold uppercase tracking-wider text-slate-600">Email</span>
                 <div className="relative">
                   <Mail className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
@@ -141,33 +100,24 @@ export default function AdminLogin({ callback, onDone }) {
                     className="w-full pl-10 pr-4 py-3 rounded-xl border border-slate-300 bg-white text-sm font-semibold text-obsidian focus:outline-none focus:ring-2 focus:ring-cobalt focus:border-cobalt"
                   />
                 </div>
-              </label>
-            )}
-            {needsPassword && (
-              <label className="block space-y-1.5">
+            </label>
+            <label className="block space-y-1.5">
                 <span className="text-[11px] font-bold uppercase tracking-wider text-slate-600 flex justify-between">
-                  {view === 'login' ? 'Kata Sandi' : 'Kata Sandi Baru'}
-                  {view === 'login' && (
-                    <button type="button" onClick={() => { setView('forgot'); setError(''); }} className="normal-case tracking-normal text-cobalt font-semibold hover:underline">
-                      Lupa?
-                    </button>
-                  )}
+                  Kata Sandi
                 </span>
                 <div className="relative">
                   <Lock className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
                   <input
                     type="password"
                     required
-                    minLength={view === 'login' ? undefined : 8}
-                    autoComplete={view === 'login' ? 'current-password' : 'new-password'}
+                    autoComplete="current-password"
                     value={password}
                     onChange={(e) => setPassword(e.target.value)}
                     placeholder="••••••••"
                     className="w-full pl-10 pr-4 py-3 rounded-xl border border-slate-300 bg-white text-sm font-semibold text-obsidian focus:outline-none focus:ring-2 focus:ring-cobalt focus:border-cobalt"
                   />
                 </div>
-              </label>
-            )}
+            </label>
 
             {error && (
               <div className="p-3 rounded-xl bg-alert-subtle border border-rose-200 text-xs font-semibold text-alert">{error}</div>
@@ -182,21 +132,16 @@ export default function AdminLogin({ callback, onDone }) {
                 <span className="w-4 h-4 border-2 border-white border-t-transparent rounded-full animate-spin" />
               ) : (
                 <>
-                  <span>{view === 'login' ? 'Masuk' : view === 'forgot' ? 'Kirim Tautan' : 'Simpan & Masuk'}</span>
+                  <span>Masuk</span>
                   <ArrowRight className="w-4 h-4" />
                 </>
               )}
             </button>
 
-            {view === 'forgot' && (
-              <button type="button" onClick={() => setView('login')} className="w-full text-xs text-caption hover:text-obsidian font-semibold">
-                ← Kembali ke halaman masuk
-              </button>
-            )}
           </form>
 
           <p className="text-[11px] text-slate-400 leading-relaxed">
-            Akun admin hanya dibuat melalui undangan. Bukan staf?{' '}
+            Bukan staf?{' '}
             <a href="/" className="text-cobalt font-semibold hover:underline">Kembali ke situs Trevel</a>.
           </p>
         </div>

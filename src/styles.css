@@ -201,15 +201,16 @@
   color: #92400E;
 }
 
-/* Cetak hanya elemen terpilih (Surat Jalan dari drawer admin / laporan AI) */
+.print-focus-target {
+  display: none;
+}
+
+/* Cetak salinan elemen terpilih di luar layout aplikasi. */
 @media print {
-  body.print-focus * { visibility: hidden !important; }
-  body.print-focus .print-focus-target,
-  body.print-focus .print-focus-target * { visibility: visible !important; }
+  body.print-focus > :not(.print-focus-target) { display: none !important; }
   body.print-focus .print-focus-target {
-    position: fixed !important;
-    left: 0 !important;
-    top: 0 !important;
+    display: block !important;
+    position: static !important;
     width: 100% !important;
     overflow: visible !important;
   }

@@ -160,14 +160,18 @@ export function printElement(element) {
     window.print();
     return;
   }
-  element.classList.add('print-focus-target');
+
+  const printTarget = document.createElement('div');
+  printTarget.className = 'print-focus-target';
+  printTarget.appendChild(element.cloneNode(true));
+  document.body.appendChild(printTarget);
   document.body.classList.add('print-focus');
   const cleanup = () => {
-    element.classList.remove('print-focus-target');
+    printTarget.remove();
     document.body.classList.remove('print-focus');
     window.removeEventListener('afterprint', cleanup);
   };
   window.addEventListener('afterprint', cleanup);
   window.print();
-  setTimeout(cleanup, 1000);
+  setTimeout(cleanup, 30000);
 }

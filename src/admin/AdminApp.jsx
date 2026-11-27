@@ -2,51 +2,42 @@ import React, { useEffect, useState } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { motion, AnimatePresence } from 'framer-motion';
 import { toast } from 'sonner';
-import { getUser, onAuthChange, handleAuthCallback, logout, AuthError } from '@netlify/identity';
+import { clearLocalAdminSession, hasLocalAdminSession, logoutAdmin } from '../api';
 import {
-  LayoutDashboard, Ticket, CalendarRange, BarChart3, Sparkles, PlusCircle,
-  LogOut, RefreshCw, Bus, ExternalLink, Menu, X, ShieldAlert
+  LayoutDashboard, Ticket, CalendarRange, BarChart3, PlusCircle,
+  LogOut, RefreshCw, Bus, ExternalLink, Menu, X, ShieldAlert, Settings
 } from 'lucide-react';
 import {
-  fetchAdminMe, fetchAdminData, createAdminBooking, updateAdminBooking, deleteAdminBooking
+  fetchAdminMe, fetchAdminData, createAdminBooking, updateAdminBooking, deleteAdminBooking,
+  createAdminFleet, updateAdminFleet, deleteAdminFleet
 } from '../api';
 import AdminLogin from './AdminLogin';
 import AdminDashboard from './AdminDashboard';
 import ReservationManager from './ReservationManager';
-import AiAnalyst from './AiAnalyst';
 import ScheduleView from '../components/ScheduleView';
 import ExecutiveRecap from '../components/ExecutiveRecap';
 import BookingForm from '../components/BookingForm';
+import FleetManager from './FleetManager';
+import SettingsManager from './SettingsManager';
+import { useCompanySettings } from '../data/catalog';
+import { ADMIN_ROUTE } from './route';
 
 const NAV = [
   { id: 'dashboard', label: 'Dashboard', icon: LayoutDashboard },
   { id: 'reservasi', label: 'Reservasi', icon: Ticket, countKey: 'pending' },
+  { id: 'armada', label: 'Katalog Bus', icon: Bus },
   { id: 'baru', label: 'Input Reservasi', icon: PlusCircle },
   { id: 'jadwal', label: 'Jadwal Armada', icon: CalendarRange },
   { id: 'laporan', label: 'Laporan Eksekutif', icon: BarChart3 },
-  { id: 'ai', label: 'AI Analyst', icon: Sparkles, badge: 'AI' },
+  { id: 'pengaturan', label: 'Pengaturan & Kontak WA', icon: Settings },
 ];
 
 export default function AdminApp() {
   const [authState, setAuthState] = useState({ loading: true, user: null, callback: null });
 
   useEffect(() => {
-    let mounted = true;
-    (async () => {
-      let callback = null;
-      try {
-        const result = await handleAuthCallback();
-        if (result && (result.type === 'invite' || result.type === 'recovery')) callback = result;
-      } catch (err) {
-        if (err instanceof AuthError) toast.error(err.message);
-      }
-      const user = await getUser();
-      if (mounted) setAuthState({ loading: false, user, callback });
-    })();
-    const unsubscribe = onAuthChange((_event, user) => {
-      setAuthState((s) => ({ ...s, loading: false, user }));
-    });
-    return () => { mounted = false; unsubscribe(); };
+    const user = hasLocalAdminSession() ? { id: 'apps-script-admin', name: 'Admin Trevel' } : null;
+    setAuthState({ loading: false, user, callback: null });
   }, []);
 
   if (authState.loading) return <Splash label="Memverifikasi sesi admin..." />;
@@ -54,8 +45,7 @@ export default function AdminApp() {
   if (!authState.user || authState.callback) {
     return (
       <AdminLogin
-        callback={authState.callback}
-        onDone={async () => setAuthState({ loading: false, user: await getUser(), callback: null })}
+        onDone={(localUser) => setAuthState({ loading: false, user: localUser, callback: null })}
       />
     );
   }
@@ -98,7 +88,7 @@ function AdminGate() {
               : error.message}
           </p>
           <button
-            onClick={async () => { await logout().catch(() => {}); window.location.reload(); }}
+            onClick={async () => { await logoutAdmin().catch(() => clearLocalAdminSession()); window.location.reload(); }}
             className="w-full py-3 rounded-xl bg-obsidian hover:bg-obsidian-light text-white text-sm font-bold"
           >
             Keluar & Gunakan Akun Lain
@@ -114,6 +104,7 @@ function AdminGate() {
 
 function AdminShell({ me }) {
   const queryClient = useQueryClient();
+  const company = useCompanySettings();
   const [active, setActive] = useState('dashboard');
   const [mobileOpen, setMobileOpen] = useState(false);
 
@@ -161,6 +152,27 @@ function AdminShell({ me }) {
     onSettled: invalidate,
   });
 
+  const createFleetMutation = useMutation({
+    mutationFn: createAdminFleet,
+    onSuccess: () => toast.success('Armada berhasil ditambahkan.'),
+    onError: (error) => toast.error(error.message),
+    onSettled: invalidate,
+  });
+
+  const updateFleetMutation = useMutation({
+    mutationFn: ({ id, bus }) => updateAdminFleet(id, bus),
+    onSuccess: () => toast.success('Data armada berhasil diperbarui.'),
+    onError: (error) => toast.error(error.message),
+    onSettled: invalidate,
+  });
+
+  const deleteFleetMutation = useMutation({
+    mutationFn: deleteAdminFleet,
+    onSuccess: () => toast.success('Armada berhasil dihapus.'),
+    onError: (error) => toast.error(error.message),
+    onSettled: invalidate,
+  });
+
   const handleSync = () => {
     toast.promise(refetch(), {
       loading: 'Sinkronisasi data operasional...',
@@ -170,9 +182,9 @@ function AdminShell({ me }) {
   };
 
   const handleLogout = async () => {
-    try { await logout(); } catch { /* sesi tetap dibersihkan */ }
+    await logoutAdmin().catch(() => clearLocalAdminSession());
     queryClient.clear();
-    window.location.href = '/admin';
+    window.location.href = ADMIN_ROUTE;
   };
 
   const go = (id) => { setActive(id); setMobileOpen(false); window.scrollTo({ top: 0, behavior: 'smooth' }); };
@@ -181,13 +193,13 @@ function AdminShell({ me }) {
 
   const sidebar = (
     <div className="flex flex-col h-full">
-      <a href="/admin" className="flex items-center gap-3 px-2">
+      <a href={ADMIN_ROUTE} className="flex items-center gap-3 px-2">
         <div className="w-10 h-10 rounded-xl bg-cobalt flex items-center justify-center shadow-lg shadow-cobalt/40">
           <Bus className="w-5 h-5 text-white" />
         </div>
         <div>
-          <div className="font-display font-extrabold text-xl text-white tracking-tight leading-none">
-            trevel<span className="text-ticket-gold">.</span>ops
+          <div className="font-display font-extrabold text-sm text-white leading-tight line-clamp-2" title={company.name}>
+            {company.name}
           </div>
           <div className="text-[10px] uppercase tracking-widest text-slate-400 font-semibold mt-1">Control Center</div>
         </div>
@@ -202,8 +214,9 @@ function AdminShell({ me }) {
           return (
             <button
               key={item.id}
+              type="button"
               onClick={() => go(item.id)}
-              className={`relative w-full flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm font-semibold transition-colors ${
+              className={`relative w-full flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cobalt focus-visible:ring-offset-2 focus-visible:ring-offset-obsidian ${
                 isActive ? 'text-white' : 'text-slate-400 hover:text-white hover:bg-white/5'
               }`}
             >
@@ -240,6 +253,15 @@ function AdminShell({ me }) {
         >
           <ExternalLink className="w-3.5 h-3.5" />
           Lihat Situs Publik
+        </a>
+        <a
+          href="https://docs.google.com/spreadsheets/d/17zwn_zGDW8rK92_QYvYISZ-Ykr3Ba5rwcf8-TPHNjqA/edit?usp=sharing"
+          target="_blank"
+          rel="noopener noreferrer"
+          className="flex items-center gap-2 px-3 py-2 rounded-xl text-xs font-semibold text-emerald-300 hover:text-white hover:bg-emerald-500/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400"
+        >
+          <ExternalLink className="w-3.5 h-3.5" />
+          Lihat Google Sheet
         </a>
         <div className="p-3 rounded-2xl bg-white/5 border border-white/10 flex items-center gap-3">
           <div className="w-9 h-9 rounded-xl bg-gradient-to-br from-ticket-gold to-ticket-amber flex items-center justify-center text-obsidian font-display font-black">
@@ -296,12 +318,12 @@ function AdminShell({ me }) {
               <div className="font-display font-extrabold text-lg text-obsidian leading-tight truncate">{current?.label}</div>
             </div>
             <div className="ml-auto flex items-center gap-2">
-              <div className="hidden sm:flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border text-xs font-semibold bg-emerald-50 border-emerald-200/70 text-emerald-700">
+              <div className={`hidden sm:flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border text-xs font-semibold ${import.meta.env.DEV ? 'bg-amber-50 border-amber-200/70 text-amber-800' : 'bg-emerald-50 border-emerald-200/70 text-emerald-700'}`}>
                 <span className="relative flex h-2 w-2">
-                  <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75" />
-                  <span className="relative inline-flex rounded-full h-2 w-2 bg-emerald-600" />
+                  <span className={`animate-ping absolute inline-flex h-full w-full rounded-full ${import.meta.env.DEV ? 'bg-amber-400' : 'bg-emerald-400'} opacity-75`} />
+                  <span className={`relative inline-flex rounded-full h-2 w-2 ${import.meta.env.DEV ? 'bg-amber-600' : 'bg-emerald-600'}`} />
                 </span>
-                Database Online
+                Google Apps Script
               </div>
               <button
                 onClick={handleSync}
@@ -347,6 +369,14 @@ function AdminShell({ me }) {
                     onDelete={(id) => deleteMutation.mutate(id)}
                   />
                 )}
+                {active === 'armada' && (
+                  <FleetManager
+                    fleet={fleet}
+                    onCreate={(bus) => createFleetMutation.mutateAsync(bus)}
+                    onUpdate={(id, bus) => updateFleetMutation.mutateAsync({ id, bus })}
+                    onDelete={(id) => deleteFleetMutation.mutateAsync(id)}
+                  />
+                )}
                 {active === 'baru' && (
                   <BookingForm
                     mode="admin"
@@ -360,7 +390,7 @@ function AdminShell({ me }) {
                 {active === 'laporan' && (
                   <ExecutiveRecap bookings={activeBookings} fleet={fleet} partners={partners} />
                 )}
-                {active === 'ai' && <AiAnalyst bookings={bookings} />}
+                {active === 'pengaturan' && <SettingsManager />}
               </motion.div>
             </AnimatePresence>
           )}
